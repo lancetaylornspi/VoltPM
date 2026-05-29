@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: integration-svc
+  namespace: voltpm
+  labels:
+    app: integration-svc
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: integration-svc
+  template:
+    metadata:
+      labels:
+        app: integration-svc
+    spec:
+      containers:
+        - name: integration-svc
+          image: voltpm/integration-svc:latest
+          ports:
+            - containerPort: 50053
+          env:
+            - name: NATS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: voltpm-secrets
+                  key: nats-url
+            - name: MAXIMO_BASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: voltpm-secrets
+                  key: maximo-base-url
+                  optional: true
+            - name: MAXIMO_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: voltpm-secrets
+                  key: maximo-api-key
+                  optional: true
+            - name: ORACLE_FUSION_URL
+              valueFrom:
+                secretKeyRef:
+                  name: voltpm-secrets
+                  key: oracle-fusion-url
+                  optional: true
+            - name: POWERPLAN_URL
+              valueFrom:
+                secretKeyRef:
+                  name: voltpm-secrets
+                  key: powerplan-url
+                  optional: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: integration-svc
+  namespace: voltpm
+spec:
+  selector:
+    app: integration-svc
+  ports:
+    - port: 50053
+      targetPort: 50053
+  type: ClusterIP

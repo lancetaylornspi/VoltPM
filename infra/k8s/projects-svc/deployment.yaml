@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: projects-svc
+  namespace: voltpm
+  labels:
+    app: projects-svc
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: projects-svc
+  template:
+    metadata:
+      labels:
+        app: projects-svc
+    spec:
+      containers:
+        - name: projects-svc
+          image: voltpm/projects-svc:latest
+          ports:
+            - containerPort: 50051
+          env:
+            - name: GRPC_PORT
+              value: "50051"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: voltpm-secrets
+                  key: database-url
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: voltpm-secrets
+                  key: redis-url
+            - name: NATS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: voltpm-secrets
+                  key: nats-url
+          resources:
+            requests:
+              cpu: 200m
+              memory: 128Mi
+            limits:
+              cpu: 1000m
+              memory: 512Mi
+          livenessProbe:
+            grpc:
+              port: 50051
+            initialDelaySeconds: 15
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: projects-svc
+  namespace: voltpm
+spec:
+  selector:
+    app: projects-svc
+  ports:
+    - port: 50051
+      targetPort: 50051
+  type: ClusterIP

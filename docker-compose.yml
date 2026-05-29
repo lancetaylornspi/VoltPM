@@ -1,0 +1,161 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: voltpm-postgres
+    environment:
+      POSTGRES_DB: voltpm
+      POSTGRES_USER: voltpm
+      POSTGRES_PASSWORD: voltpm_dev_secret
+      POSTGRES_HOST_AUTH_METHOD: md5
+      POSTGRES_INITDB_ARGS: "--auth-host=md5"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./services/projects-svc/migrations/001_initial.sql:/docker-entrypoint-initdb.d/01_schema.sql
+      - ./scripts/seed.sql:/docker-entrypoint-initdb.d/99_seed.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voltpm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    container_name: voltpm-pgbouncer
+    environment:
+      DATABASE_URL: postgres://voltpm:voltpm_dev_secret@postgres:5432/voltpm
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 1000
+      DEFAULT_POOL_SIZE: 25
+      AUTH_TYPE: md5
+    ports:
+      - "5433:5432"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    container_name: voltpm-redis
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  nats:
+    image: nats:2.10-alpine
+    container_name: voltpm-nats
+    command: -js -sd /data
+    ports:
+      - "4222:4222"
+      - "8222:8222"  # monitoring
+    volumes:
+      - nats_data:/data
+    healthcheck:
+      test: ["CMD", "nats-server", "--help"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  projects-svc:
+    build:
+      context: ./services/projects-svc
+      dockerfile: Dockerfile
+    container_name: voltpm-projects-svc
+    environment:
+      DATABASE_URL: postgres://voltpm:voltpm_dev_secret@pgbouncer:5432/voltpm
+      REDIS_URL: redis://redis:6379
+      NATS_URL: nats://nats:4222
+      GRPC_PORT: 50051
+      LOG_LEVEL: debug
+    ports:
+      - "50051:50051"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  realtime-svc:
+    build:
+      context: ./services/realtime-svc
+      dockerfile: Dockerfile
+    container_name: voltpm-realtime-svc
+    environment:
+      REDIS_URL: redis://redis:6379
+      NATS_URL: nats://nats:4222
+      GRPC_PORT: 50052
+      WS_PORT: 8081
+      LOG_LEVEL: debug
+    ports:
+      - "50052:50052"
+      - "8081:8081"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  integration-svc:
+    build:
+      context: ./services/integration-svc
+      dockerfile: Dockerfile
+    container_name: voltpm-integration-svc
+    environment:
+      NATS_URL: nats://nats:4222
+      GRPC_PORT: 50053
+      LOG_LEVEL: debug
+    ports:
+      - "50053:50053"
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: ./services/gateway
+      dockerfile: Dockerfile
+    container_name: voltpm-gateway
+    environment:
+      PORT: 8080
+      PROJECTS_SVC_ADDR: projects-svc:50051
+      REALTIME_SVC_ADDR: realtime-svc:50052
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: dev_jwt_secret_change_in_prod
+      LOG_LEVEL: debug
+    ports:
+      - "8080:8080"
+    depends_on:
+      - projects-svc
+      - realtime-svc
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      target: dev
+    container_name: voltpm-web
+    environment:
+      PUBLIC_API_URL: http://192.168.3.233:8080
+      PUBLIC_WS_URL: ws://192.168.3.233:8080
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./web/src:/app/src
+      - ./web/static:/app/static
+    depends_on:
+      - gateway
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  nats_data:
+
+

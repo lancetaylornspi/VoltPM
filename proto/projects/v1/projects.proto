@@ -1,0 +1,206 @@
+syntax = "proto3";
+
+package projects.v1;
+
+option go_package = "github.com/voltpm/proto/projects/v1;projectsv1";
+
+import "google/protobuf/timestamp.proto";
+
+// ──────────────────────────────────────────────
+// Enums
+// ──────────────────────────────────────────────
+
+enum ProjectStatus {
+  PROJECT_STATUS_UNSPECIFIED = 0;
+  PROJECT_STATUS_PLANNING    = 1;
+  PROJECT_STATUS_ACTIVE      = 2;
+  PROJECT_STATUS_ON_HOLD     = 3;
+  PROJECT_STATUS_COMPLETED   = 4;
+  PROJECT_STATUS_CANCELLED   = 5;
+}
+
+enum RAGStatus {
+  RAG_STATUS_UNSPECIFIED = 0;
+  RAG_STATUS_GREEN       = 1;
+  RAG_STATUS_AMBER       = 2;
+  RAG_STATUS_RED         = 3;
+}
+
+enum WorkPackageStatus {
+  WP_STATUS_UNSPECIFIED  = 0;
+  WP_STATUS_NEW          = 1;
+  WP_STATUS_IN_PROGRESS  = 2;
+  WP_STATUS_BLOCKED      = 3;
+  WP_STATUS_DONE         = 4;
+  WP_STATUS_CANCELLED    = 5;
+}
+
+// ──────────────────────────────────────────────
+// Core messages
+// ──────────────────────────────────────────────
+
+message Portfolio {
+  int64  id          = 1;
+  string name        = 2;
+  string description = 3;
+  string status      = 4;
+  int32  project_count   = 5;
+  double total_budget    = 6;
+  double spent_budget    = 7;
+  int32  health_red      = 8;
+  int32  health_amber    = 9;
+  int32  health_green    = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp updated_at = 12;
+}
+
+message Program {
+  int64  id           = 1;
+  int64  portfolio_id = 2;
+  string name         = 3;
+  string status       = 4;
+  double budget_total = 5;
+  double budget_spent = 6;
+  repeated Project projects = 7;
+}
+
+message Project {
+  int64  id                = 1;
+  int64  program_id        = 2;
+  string name              = 3;
+  ProjectStatus status     = 4;
+  string phase             = 5;
+  int32  priority          = 6;
+  double budget_planned    = 7;
+  double budget_actual     = 8;
+  double budget_forecast   = 9;
+  double schedule_variance = 10;
+  double cost_variance     = 11;
+  google.protobuf.Timestamp start_date = 12;
+  google.protobuf.Timestamp end_date   = 13;
+  ProjectHealth health     = 14;
+  google.protobuf.Timestamp created_at = 15;
+  google.protobuf.Timestamp updated_at = 16;
+}
+
+message ProjectHealth {
+  int64     project_id   = 1;
+  RAGStatus schedule_rag = 2;
+  RAGStatus budget_rag   = 3;
+  RAGStatus scope_rag    = 4;
+  RAGStatus overall_rag  = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+message WorkPackage {
+  int64             id               = 1;
+  int64             project_id       = 2;
+  int64             parent_id        = 3;
+  string            subject          = 4;
+  string            type             = 5;
+  WorkPackageStatus status           = 6;
+  string            assignee_id      = 7;
+  double            estimated_hours  = 8;
+  double            spent_hours      = 9;
+  int32             percent_done     = 10;
+  google.protobuf.Timestamp start_date = 11;
+  google.protobuf.Timestamp due_date   = 12;
+  google.protobuf.Timestamp created_at = 13;
+  google.protobuf.Timestamp updated_at = 14;
+}
+
+message Milestone {
+  int64  id           = 1;
+  int64  project_id   = 2;
+  string name         = 3;
+  RAGStatus status    = 4;
+  google.protobuf.Timestamp planned_date = 5;
+  google.protobuf.Timestamp actual_date  = 6;
+}
+
+// ──────────────────────────────────────────────
+// Request / Response messages
+// ──────────────────────────────────────────────
+
+message GetPortfolioSummaryRequest {
+  int64 portfolio_id = 1;
+}
+
+message GetPortfolioSummaryResponse {
+  Portfolio portfolio       = 1;
+  repeated Program programs = 2;
+}
+
+message ListPortfoliosRequest {
+  int32 page      = 1;
+  int32 page_size = 2;
+}
+
+message ListPortfoliosResponse {
+  repeated Portfolio portfolios = 1;
+  int32 total                   = 2;
+}
+
+message ListProjectsRequest {
+  int64  portfolio_id = 1;
+  int64  program_id   = 2;
+  string status_filter = 3;
+  string rag_filter   = 4;
+  int32  page         = 5;
+  int32  page_size    = 6;
+  string sort_by      = 7;
+  string sort_dir     = 8;
+}
+
+message ListProjectsResponse {
+  repeated Project projects = 1;
+  int32 total               = 2;
+}
+
+message GetProjectRequest {
+  int64 project_id = 1;
+}
+
+message GetProjectResponse {
+  Project            project       = 1;
+  repeated WorkPackage work_packages = 2;
+  repeated Milestone milestones    = 3;
+}
+
+message UpdateProjectStatusRequest {
+  int64         project_id  = 1;
+  ProjectStatus status      = 2;
+  RAGStatus     overall_rag = 3;
+  string        updated_by  = 4;
+  string        note        = 5;
+}
+
+message UpdateProjectStatusResponse {
+  Project project = 1;
+}
+
+message ListWorkPackagesRequest {
+  int64  project_id = 1;
+  int64  parent_id  = 2;
+  string status_filter = 3;
+  int32  page       = 4;
+  int32  page_size  = 5;
+}
+
+message ListWorkPackagesResponse {
+  repeated WorkPackage work_packages = 1;
+  int32 total                        = 2;
+}
+
+// ──────────────────────────────────────────────
+// Service definition
+// ──────────────────────────────────────────────
+
+service ProjectsService {
+  rpc GetPortfolioSummary(GetPortfolioSummaryRequest)     returns (GetPortfolioSummaryResponse);
+  rpc ListPortfolios(ListPortfoliosRequest)               returns (ListPortfoliosResponse);
+  rpc ListProjects(ListProjectsRequest)                   returns (ListProjectsResponse);
+  rpc GetProject(GetProjectRequest)                       returns (GetProjectResponse);
+  rpc UpdateProjectStatus(UpdateProjectStatusRequest)     returns (UpdateProjectStatusResponse);
+  rpc ListWorkPackages(ListWorkPackagesRequest)           returns (ListWorkPackagesResponse);
+}

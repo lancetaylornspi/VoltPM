@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+package realtime.v1;
+
+option go_package = "github.com/voltpm/proto/realtime/v1;realtimev1";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/any.proto";
+
+// ──────────────────────────────────────────────
+// Event types pushed over WebSocket
+// ──────────────────────────────────────────────
+
+enum EventType {
+  EVENT_TYPE_UNSPECIFIED      = 0;
+  EVENT_TYPE_PROJECT_UPDATED  = 1;
+  EVENT_TYPE_PROJECT_CREATED  = 2;
+  EVENT_TYPE_PROJECT_DELETED  = 3;
+  EVENT_TYPE_WP_UPDATED       = 4;
+  EVENT_TYPE_WP_CREATED       = 5;
+  EVENT_TYPE_MILESTONE_HIT    = 6;
+  EVENT_TYPE_HEALTH_CHANGED   = 7;
+  EVENT_TYPE_PING             = 8;
+}
+
+message Event {
+  string    id           = 1;
+  EventType type         = 2;
+  string    entity_type  = 3;
+  string    entity_id    = 4;
+  string    payload_json = 5;   // JSON-encoded payload for flexibility
+  string    triggered_by = 6;
+  google.protobuf.Timestamp occurred_at = 7;
+}
+
+// ──────────────────────────────────────────────
+// WebSocket messages (client ↔ server)
+// ──────────────────────────────────────────────
+
+message SubscribeRequest {
+  string user_id          = 1;
+  repeated string rooms   = 2;  // e.g. "portfolio:1", "project:42"
+}
+
+message SubscribeResponse {
+  bool   success = 1;
+  string message = 2;
+}
+
+message PublishRequest {
+  string channel     = 1;   // Redis pub/sub channel
+  Event  event       = 2;
+}
+
+message PublishResponse {
+  bool   success     = 1;
+  int32  recipients  = 2;
+}
+
+// ──────────────────────────────────────────────
+// Service
+// ──────────────────────────────────────────────
+
+service RealtimeService {
+  rpc Subscribe(SubscribeRequest)   returns (SubscribeResponse);
+  rpc Publish(PublishRequest)       returns (PublishResponse);
+}

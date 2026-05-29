@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: realtime-svc
+  namespace: voltpm
+  labels:
+    app: realtime-svc
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: realtime-svc
+  template:
+    metadata:
+      labels:
+        app: realtime-svc
+    spec:
+      containers:
+        - name: realtime-svc
+          image: voltpm/realtime-svc:latest
+          ports:
+            - containerPort: 8081
+              name: websocket
+            - containerPort: 50052
+              name: grpc
+          env:
+            - name: WS_PORT
+              value: "8081"
+            - name: GRPC_PORT
+              value: "50052"
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: voltpm-secrets
+                  key: redis-url
+            - name: NATS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: voltpm-secrets
+                  key: nats-url
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8081
+            initialDelaySeconds: 10
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: realtime-svc
+  namespace: voltpm
+spec:
+  selector:
+    app: realtime-svc
+  ports:
+    - port: 8081
+      targetPort: 8081
+      name: websocket
+    - port: 50052
+      targetPort: 50052
+      name: grpc
+  type: ClusterIP
